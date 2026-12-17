@@ -1,91 +1,283 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Gemini 워터마크 제거 (브라우저 로컬 처리)</title>
-<meta name="claude:search" content="Gemini 이미지 우하단의 스파클 워터마크를 지우는 단일 파일 웹 도구. 이미지를 끌어다 놓고 강도, 위치, 크기 슬라이더로 조정한 뒤 결과를 확인한다. 어두운 배경의 이미지 편집기 스타일이며 워터마크 리무버, 이미지 클리너로도 불린다.">
+<meta name="claude:search" content="Gemini 이미지 우하단의 스파클 워터마크를 자동으로 찾아 지우는 단일 파일 웹 도구. 이미지를 여러 장 끌어다 놓으면 위치, 크기, 강도를 자동 추정해 처리하고 전후 비교를 보여준다. 어두운 배경의 카드형 화면이며 워터마크 리무버, 이미지 클리너로도 불린다.">
 <style>
 body{font:14px/1.5 system-ui,sans-serif;margin:0;background:#111;color:#ddd}
 header{padding:12px 16px;background:#1b1b1b;border-bottom:1px solid #333}
-main{display:flex;flex-wrap:wrap;gap:16px;padding:16px}
-#drop{border:2px dashed #555;border-radius:8px;padding:28px;text-align:center;cursor:pointer;flex:1 1 100%}
-#drop.on{border-color:#6af}
-.pane{flex:1 1 420px;min-width:320px}
-canvas{max-width:100%;background:#222;image-rendering:pixelated;border:1px solid #333}
-.ctl{display:grid;grid-template-columns:90px 1fr 56px;gap:6px 10px;align-items:center;max-width:520px}
+main{padding:16px;max-width:1100px;margin:auto}
+#drop{border:2px dashed #555;border-radius:8px;padding:36px;text-align:center;cursor:pointer}
+#drop.on{border-color:#6af;background:#182230}
+#cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:14px;margin-top:16px}
+.card{background:#1b1b1b;border:1px solid #333;border-radius:8px;padding:10px}
+.card canvas{width:100%;display:block;background:#222;border-radius:4px;image-rendering:pixelated}
+.card .row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px}
+.st{font-size:12px;color:#9a9}.st.bad{color:#e96}
 button{padding:6px 12px;background:#2a5;border:0;border-radius:4px;color:#fff;cursor:pointer}
-button.sec{background:#444} small{color:#999}
+button[disabled]{background:#444;cursor:default}
+small{color:#999}
 </style></head><body>
-<header><b>Gemini 워터마크 제거</b> — 이미지는 서버로 전송되지 않고 이 브라우저 안에서만 처리됩니다.</header>
+<header><b>Gemini 워터마크 제거</b> — 위치·크기·강도를 자동으로 찾습니다. 이미지는 서버로 전송되지 않고 이 브라우저 안에서만 처리됩니다.</header>
 <main>
-<div id="drop">이미지를 끌어다 놓거나 클릭해서 선택 (PNG/JPG/WebP)<input id="file" type="file" accept="image/*" hidden></div>
-<div class="pane"><h4>우하단 확대 (원본 | 결과)</h4><canvas id="zoom" width="640" height="320"></canvas>
-<div class="ctl" style="margin-top:10px">
- <label>강도</label><input id="gain" type="range" min="0.5" max="4" step="0.05" value="1"><span id="gainv">1.00</span>
- <label>X 오프셋</label><input id="dx" type="range" min="-40" max="40" step="1" value="0"><span id="dxv">0</span>
- <label>Y 오프셋</label><input id="dy" type="range" min="-40" max="40" step="1" value="0"><span id="dyv">0</span>
- <label>크기 배율</label><input id="sc" type="range" min="0.5" max="3" step="0.02" value="1"><span id="scv">1.00</span>
-</div>
-<p><label><input id="clean" type="checkbox" checked> 경계 잔여물 보정</label>
- <button id="dl" class="sec">PNG 저장</button></p>
-<small>알파 맵은 2000×1500 Gemini 이미지 1장에서 추출한 값(로고 약 41×41px)입니다.
-다른 해상도에서는 위치·크기가 다를 수 있어 슬라이더로 맞춰야 합니다. 비가시 워터마크(SynthID)는 제거되지 않습니다.</small></div>
-<div class="pane"><h4>전체 결과</h4><canvas id="full"></canvas></div>
+<div id="drop">이미지(여러 장 가능)를 끌어다 놓거나 클릭해서 선택 — PNG / JPG / WebP / 움직이는 GIF<input id="file" type="file" accept="image/*,.gif" multiple hidden></div>
+<p><button id="all" disabled>모두 저장</button> <small>눈에 보이는 스파클만 제거합니다. 비가시 워터마크(SynthID)는 제거되지 않습니다. 워터마크가 없거나 못 찾으면 원본을 그대로 둡니다.</small></p>
+<div id="cards"></div>
 </main>
 <script>
-const AW=48,AH=46,CX=1898.0,CY=1397.0,ALPHA_MAX=0.5;
+const AW=48,AH=46,ALPHA_MAX=0.5,MIN_SCORE=0.4,MIN_Z=0,GMIN=0.7,GMAX=4.5;
 const A0=Uint8Array.from(atob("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"),c=>c.charCodeAt(0));
 const $=id=>document.getElementById(id);
-let src=null,current=null;
 const base=document.createElement('canvas');base.width=AW;base.height=AH;
 {const c=base.getContext('2d'),d=c.createImageData(AW,AH);
  for(let i=0;i<AW*AH;i++){d.data[i*4]=d.data[i*4+1]=d.data[i*4+2]=A0[i];d.data[i*4+3]=255}
  c.putImageData(d,0,0)}
-function alphaMap(w,h,cx,cy,scale){
- const sw=Math.max(2,Math.round(AW*scale)),sh=Math.max(2,Math.round(AH*scale));
+const tplCache={};
+function tpl(s){ // 스케일 s 의 알파 템플릿
+ s=Math.round(s*100)/100;if(tplCache[s])return tplCache[s];
+ const sw=Math.max(4,Math.round(AW*s)),sh=Math.max(4,Math.round(AH*s));
  const t=document.createElement('canvas');t.width=sw;t.height=sh;
  const c=t.getContext('2d');c.imageSmoothingQuality='high';c.drawImage(base,0,0,sw,sh);
- const d=c.getImageData(0,0,sw,sh).data,out=new Float32Array(w*h);
- const ox=Math.round(cx-sw/2),oy=Math.round(cy-sh/2);
- for(let y=0;y<sh;y++){const yy=y+oy;if(yy<0||yy>=h)continue;
-  for(let x=0;x<sw;x++){const xx=x+ox;if(xx<0||xx>=w)continue;
-   out[yy*w+xx]=d[(y*sw+x)*4]/255*ALPHA_MAX}}
+ const d=c.getImageData(0,0,sw,sh).data,a=new Float32Array(sw*sh);
+ for(let i=0;i<sw*sh;i++)a[i]=d[i*4]/255*ALPHA_MAX;
+ return tplCache[s]={sw,sh,a}}
+function boxBlur(src,w,h,r){ // 가장자리 복제 없이 유효 영역 평균(정규화)
+ const tmp=new Float32Array(w*h),out=new Float32Array(w*h);
+ for(let y=0;y<h;y++){let s=0,n=0;const o=y*w;
+  for(let x=0;x<Math.min(w,r+1);x++){s+=src[o+x];n++}
+  for(let x=0;x<w;x++){tmp[o+x]=s/n;const a=x+r+1,b=x-r;
+   if(a<w){s+=src[o+a];n++}if(b>=0){s-=src[o+b];n--}}}
+ for(let x=0;x<w;x++){let s=0,n=0;
+  for(let y=0;y<Math.min(h,r+1);y++){s+=tmp[y*w+x];n++}
+  for(let y=0;y<h;y++){out[y*w+x]=s/n;const a=y+r+1,b=y-r;
+   if(a<h){s+=tmp[a*w+x];n++}if(b>=0){s-=tmp[b*w+x];n--}}}
  return out}
-function process(){
- if(!src)return;const w=src.width,h=src.height;
- const g=+$('gain').value,dx=+$('dx').value,dy=+$('dy').value,sc=+$('sc').value;
- $('gainv').textContent=g.toFixed(2);$('dxv').textContent=dx;$('dyv').textContent=dy;$('scv').textContent=sc.toFixed(2);
- const cx=w-(2000-CX)+dx,cy=h-(1500-CY)+dy;
- const al=alphaMap(w,h,cx,cy,sc);
- const im=src.ctx.getImageData(0,0,w,h),p=im.data,mask=new Uint8Array(w*h);
- for(let i=0;i<w*h;i++){const a=Math.min(al[i]*g,0.95);if(a<=0)continue;mask[i]=1;
-  const k=1/(1-a);for(let c=0;c<3;c++){const v=(p[i*4+c]-a*255)*k;p[i*4+c]=v<0?0:v>255?255:v}}
- if($('clean').checked)edgeFix(p,mask,w,h);
- const f=$('full');f.width=w;f.height=h;f.getContext('2d').putImageData(im,0,0);
- const z=$('zoom'),zc=z.getContext('2d');zc.imageSmoothingEnabled=false;
- const R=80,sx=Math.max(0,Math.round(cx-R)),sy=Math.max(0,Math.round(cy-R));
- zc.clearRect(0,0,z.width,z.height);
- zc.drawImage(src.canvas,sx,sy,2*R,2*R,0,0,320,320);zc.drawImage(f,sx,sy,2*R,2*R,320,0,320,320);
- current=f}
-function edgeFix(p,mask,w,h){
- const ring=new Uint8Array(w*h);
- for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const i=y*w+x;if(!mask[i])continue;
-  if(!mask[i-1]||!mask[i+1]||!mask[i-w]||!mask[i+w])ring[i]=1}
- const q=new Uint8ClampedArray(p);
- for(let y=2;y<h-2;y++)for(let x=2;x<w-2;x++){const i=y*w+x;if(!ring[i])continue;
+// ---------- 1) 위치/크기 자동 검출 ----------
+function detect(p,w,h){
+ const R=Math.min(520,w,h),X0=w-R,Y0=h-R;
+ const g=new Float32Array(R*R);
+ for(let y=0;y<R;y++)for(let x=0;x<R;x++){const i=((Y0+y)*w+X0+x)*4;g[y*R+x]=.299*p[i]+.587*p[i+1]+.114*p[i+2]}
+ const bl=boxBlur(g,R,R,15),hp=new Float32Array(R*R);
+ for(let i=0;i<R*R;i++)hp[i]=g[i]-bl[i];
+ const cache={};
+ function pts(s,step){const k=s+'_'+step;if(cache[k])return cache[k];
+  const T=tpl(s),idx=[],val=[];let m=0;
+  for(let y=0;y<T.sh;y+=step)for(let x=0;x<T.sw;x+=step){const a=T.a[y*T.sw+x];if(true){idx.push([x-(T.sw>>1),y-(T.sh>>1)]);val.push(a);m+=a}}
+  m/=val.length;let nn=0;for(let i=0;i<val.length;i++){val[i]-=m;nn+=val[i]*val[i]}
+  return cache[k]={idx,val,nrm:Math.sqrt(nn)}}
+ function score(cx,cy,P){let sxy=0,syy=0,sy=0;const n=P.idx.length;
+  for(let i=0;i<n;i++){const x=cx+P.idx[i][0],y=cy+P.idx[i][1];
+   if(x<0||y<0||x>=R||y>=R)return -1;const v=hp[y*R+x];sxy+=v*P.val[i];syy+=v*v;sy+=v}
+  const vr=syy-sy*sy/n;return vr>1e-6?sxy/(Math.sqrt(vr)*P.nrm):-1}
+ let best={s:-2};
+ // 기하 제약: 로고 중심은 우/하단 코너에서 약 102*scale px (±28*scale) 떨어져 있다
+ const OFF=102,TOL=28;
+ function scan(s,step,cxc,cyc,rng){const P=pts(s,step>1?Math.max(2,Math.round(s*2)):1);
+  for(let cy=cyc-rng;cy<=cyc+rng;cy+=step)for(let cx=cxc-rng;cx<=cxc+rng;cx+=step){const v=score(cx,cy,P);
+   if(v>best.s)best={s:v,scale:s,cx,cy}}}
+ for(let s=0.35;s<=3.51;s+=0.05){const ex=w-OFF*s-X0,ey=h-OFF*s-Y0,r=Math.round(TOL*s);
+  if(ex-r<0||ey-r<0||ex+r>=R||ey+r>=R)continue;scan(s,Math.max(2,Math.round(s)),Math.round(ex),Math.round(ey),r)}
+ if(best.s<0)return {score:-1,z:0,scale:1,cx:w-OFF,cy:h-OFF};
+ const c0=best;
+ for(let sc=c0.scale-0.04;sc<=c0.scale+0.041;sc+=0.01)scan(Math.round(sc*100)/100,1,c0.cx,c0.cy,2);
+ return {score:best.s,z:best.s*Math.sqrt(tpl(best.scale).sw*tpl(best.scale).sh/4),scale:best.scale,cx:best.cx+X0,cy:best.cy+Y0}}
+// ---------- 2) 강도 자동 추정 + 3) 역합성 ----------
+function place(w,h,cx,cy,scale){const T=tpl(scale),al=new Float32Array(w*h);
+ const ox=Math.round(cx-T.sw/2),oy=Math.round(cy-T.sh/2);
+ for(let y=0;y<T.sh;y++){const yy=y+oy;if(yy<0||yy>=h)continue;
+  for(let x=0;x<T.sw;x++){const xx=x+ox;if(xx>=0&&xx<w)al[yy*w+xx]=T.a[y*T.sw+x]}}
+ return {al,ox,oy,T}}
+function removeLogo(p,w,h,d,opt){opt=opt||{};
+ const {al,ox,oy,T}=place(w,h,d.cx,d.cy,d.scale);
+ const M=Math.round(12*Math.max(1,d.scale)),x0=Math.max(0,ox-M),y0=Math.max(0,oy-M),x1=Math.min(w,ox+T.sw+M),y1=Math.min(h,oy+T.sh+M);
+ const rw=x1-x0,rh=y1-y0,N=rw*rh;
+ const mask=new Uint8Array(N),wt=new Float32Array(N);
+ const dil=Math.max(2,Math.round(4*d.scale));
+ for(let y=0;y<rh;y++)for(let x=0;x<rw;x++)if(al[(y0+y)*w+x0+x]>0.01)mask[y*rw+x]=1;
+ const md=new Uint8Array(N);
+ for(let y=0;y<rh;y++)for(let x=0;x<rw;x++)if(mask[y*rw+x])
+  for(let j=-dil;j<=dil;j++)for(let k=-dil;k<=dil;k++){const yy=y+j,xx=x+k;if(yy>=0&&yy<rh&&xx>=0&&xx<rw)md[yy*rw+xx]=1}
+ for(let i=0;i<N;i++)wt[i]=md[i]?0:1;
+ const rad=Math.max(10,Math.round(20*d.scale)),den=boxBlur(wt,rw,rh,rad);
+ const bg=[0,1,2].map(c=>{const ch=new Float32Array(N);
+  for(let y=0;y<rh;y++)for(let x=0;x<rw;x++){const i=y*rw+x;ch[i]=md[i]?0:p[((y0+y)*w+x0+x)*4+c]}
+  const nb=boxBlur(ch,rw,rh,rad);for(let i=0;i<N;i++)nb[i]=den[i]>1e-4?nb[i]/den[i]:128;return nb});
+ let sxy=0,sxx=0;
+ for(let y=0;y<rh;y++)for(let x=0;x<rw;x++){const i=y*rw+x,a=al[(y0+y)*w+x0+x];if(a<=0.01)continue;
+  for(let c=0;c<3;c++){const bx=bg[c][i],xv=a*(255-bx),yv=p[((y0+y)*w+x0+x)*4+c]-bx;sxy+=xv*yv;sxx+=xv*xv}}
+ const raw=sxx>0?sxy/sxx:0;
+ if(opt.dry)return {gain:raw};
+ const gain=opt.gain!=null?opt.gain:raw;
+ if(!(gain>=GMIN&&gain<=GMAX))return {gain:raw,ok:false};
+ for(let y=0;y<rh;y++)for(let x=0;x<rw;x++){const a0=al[(y0+y)*w+x0+x];if(a0<=0)continue;
+  const a=Math.min(a0*gain,0.95),k=1/(1-a),o=((y0+y)*w+x0+x)*4;
+  for(let c=0;c<3;c++){const v=(p[o+c]-a*255)*k;p[o+c]=v<0?0:v>255?255:v}}
+ // 경계 링 보정: 마스크 바깥 이웃 평균과 섞음
+ const ring=new Uint8Array(N);
+ for(let y=1;y<rh-1;y++)for(let x=1;x<rw-1;x++){const i=y*rw+x;if(mask[i]&&(!mask[i-1]||!mask[i+1]||!mask[i-rw]||!mask[i+rw]))ring[i]=1}
+ const q=new Uint8ClampedArray(p.length);q.set(p);
+ for(let y=2;y<rh-2;y++)for(let x=2;x<rw-2;x++){const i=y*rw+x;if(!ring[i])continue;
   const s=[0,0,0];let n=0;
-  for(let j=-2;j<=2;j++)for(let k=-2;k<=2;k++){const m=i+j*w+k;
-   if(!mask[m]){for(let c=0;c<3;c++)s[c]+=p[m*4+c];n++}}
-  if(n>0)for(let c=0;c<3;c++)q[i*4+c]=(s[c]/n+p[i*4+c])/2}
- p.set(q)}
-function load(file){const img=new Image();img.onload=()=>{
- const c=document.createElement('canvas');c.width=img.naturalWidth;c.height=img.naturalHeight;
- const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(img,0,0);
- src={canvas:c,ctx,width:c.width,height:c.height,name:file.name};process()};img.src=URL.createObjectURL(file)}
+  for(let j=-2;j<=2;j++)for(let k=-2;k<=2;k++){const m=i+j*rw+k;if(!mask[m]){n++;for(let c=0;c<3;c++)s[c]+=p[((y0+y+j)*w+x0+x+k)*4+c]}}
+  if(n>0){const o=((y0+y)*w+x0+x)*4;for(let c=0;c<3;c++)q[o+c]=(s[c]/n+p[o+c])/2}}
+ p.set(q);
+ return {gain,ok:true}}
+// ---------- GIF 디코더/인코더 (외부 라이브러리 없음) ----------
+function lzwDecode(min,data,n){
+ const clear=1<<min,eoi=clear+1;let cs=min+1,next=eoi+1,mask=(1<<cs)-1;
+ const prefix=new Uint16Array(4096),suffix=new Uint8Array(4096),stack=new Uint8Array(4097);
+ for(let i=0;i<clear;i++)suffix[i]=i;
+ const out=new Uint8Array(n);let o=0,bits=0,acc=0,p=0,prev=-1,first=0;
+ while(o<n){
+  while(bits<cs){if(p>=data.length)return out;acc|=data[p++]<<bits;bits+=8}
+  const code=acc&mask;acc>>=cs;bits-=cs;
+  if(code===clear){cs=min+1;next=eoi+1;mask=(1<<cs)-1;prev=-1;continue}
+  if(code===eoi)break;
+  if(prev===-1){out[o++]=suffix[code];prev=code;first=suffix[code];continue}
+  let c=code,sp=0;
+  if(code>=next){stack[sp++]=first;c=prev}
+  while(c>=clear){stack[sp++]=suffix[c];c=prefix[c]}
+  stack[sp++]=suffix[c];first=suffix[c];
+  while(sp>0&&o<n)out[o++]=stack[--sp];
+  if(next<4096){prefix[next]=prev;suffix[next]=first;next++;if(next===(1<<cs)&&cs<12){cs++;mask=(1<<cs)-1}}
+  prev=code}
+ return out}
+function parseGif(buf){
+ const b=new Uint8Array(buf);
+ if(String.fromCharCode(...b.subarray(0,3))!=='GIF')throw new Error('not gif');
+ let p=6;const W=b[p]|b[p+1]<<8,H=b[p+2]|b[p+3]<<8,fl=b[p+4];p+=7;
+ let gct=null;if(fl&0x80){const n=2<<(fl&7);gct=b.subarray(p,p+n*3);p+=n*3}
+ const frames=[];let gce=null,loop=0;
+ const skip=()=>{for(;;){const s=b[p++];if(!s||p>=b.length)break;p+=s}};
+ while(p<b.length){const t=b[p++];
+  if(t===0x3B)break;
+  if(t===0x21){const l=b[p++],sz=b[p++];
+   if(l===0xF9){gce={disp:(b[p]>>2)&7,tr:(b[p]&1)?b[p+3]:-1,delay:(b[p+1]|b[p+2]<<8)};p+=sz}
+   else if(l===0xFF){if(sz===11&&b[p+sz]===3&&b[p+sz+1]===1)loop=b[p+sz+2]|b[p+sz+3]<<8;p+=sz}
+   else p+=sz;
+   skip();continue}
+  if(t===0x2C){const x=b[p]|b[p+1]<<8,y=b[p+2]|b[p+3]<<8,w=b[p+4]|b[p+5]<<8,h=b[p+6]|b[p+7]<<8,f=b[p+8];p+=9;
+   let pal=gct;if(f&0x80){const n=2<<(f&7);pal=b.subarray(p,p+n*3);p+=n*3}
+   const min=b[p++],chunks=[];let tot=0;
+   for(;;){const s=b[p++];if(!s)break;chunks.push(b.subarray(p,p+s));tot+=s;p+=s}
+   const data=new Uint8Array(tot);let q=0;for(const c of chunks){data.set(c,q);q+=c.length}
+   let idx=lzwDecode(min,data,w*h);
+   if(f&0x40){const o=new Uint8Array(w*h),rows=[];
+    for(const [s,st] of [[0,8],[4,8],[2,4],[1,2]])for(let r=s;r<h;r+=st)rows.push(r);
+    rows.forEach((r,i)=>o.set(idx.subarray(i*w,i*w+w),r*w));idx=o}
+   frames.push({x,y,w,h,idx,pal,tr:gce?gce.tr:-1,disp:gce?gce.disp:0,delay:gce?gce.delay:10});gce=null;continue}
+  break}
+ return {W,H,frames,loop}}
+function composeFrames(g){
+ const {W,H}=g,cur=new Uint8ClampedArray(W*H*4).fill(255),out=[];let prev=null;
+ for(const f of g.frames){
+  if(prev){if(prev.disp===2){for(let y=0;y<prev.h;y++)for(let x=0;x<prev.w;x++){const o=((prev.y+y)*W+prev.x+x)*4;cur[o]=cur[o+1]=cur[o+2]=cur[o+3]=255}}
+   else if(prev.disp===3&&prev.saved)cur.set(prev.saved)}
+  if(f.disp===3)f.saved=cur.slice();
+  for(let y=0;y<f.h;y++)for(let x=0;x<f.w;x++){const v=f.idx[y*f.w+x];if(v===f.tr)continue;
+   const X=f.x+x,Y=f.y+y;if(X>=W||Y>=H)continue;const o=(Y*W+X)*4;cur[o]=f.pal[v*3];cur[o+1]=f.pal[v*3+1];cur[o+2]=f.pal[v*3+2]}
+  out.push({data:cur.slice(),delay:f.delay,pal:f.pal});prev=f}
+ return out}
+function lzwEncode(idx,min){
+ const clear=1<<min,eoi=clear+1,out=[];let cs=min+1,next=eoi+1,acc=0,bits=0,dict=new Map();
+ const put=c=>{acc|=c<<bits;bits+=cs;while(bits>=8){out.push(acc&255);acc>>>=8;bits-=8}};
+ put(clear);let cur=idx[0];
+ for(let i=1;i<idx.length;i++){const k=idx[i],key=(cur<<8)|k,v=dict.get(key);
+  if(v!==undefined){cur=v;continue}
+  put(cur);
+  if(next===4096){put(clear);dict=new Map();cs=min+1;next=eoi+1}
+  else{dict.set(key,next++);if(next>(1<<cs))cs++}
+  cur=k}
+ put(cur);put(eoi);if(bits>0)out.push(acc&255);
+ return out}
+function encodeGif(W,H,frames,loop){
+ const o=[];const w16=v=>o.push(v&255,v>>8&255);
+ for(const c of 'GIF89a')o.push(c.charCodeAt(0));
+ w16(W);w16(H);o.push(0,0,0);
+ o.push(0x21,0xFF,11);for(const c of 'NETSCAPE2.0')o.push(c.charCodeAt(0));o.push(3,1);w16(loop);o.push(0);
+ for(const f of frames){
+  const n=f.pal.length/3;let bitsN=1;while((1<<bitsN)<n)bitsN++;const size=1<<bitsN;
+  const exact=new Map();for(let i=0;i<n;i++){const k=f.pal[i*3]<<16|f.pal[i*3+1]<<8|f.pal[i*3+2];if(!exact.has(k))exact.set(k,i)}
+  const idx=new Uint8Array(W*H),d=f.data;
+  for(let i=0;i<W*H;i++){const k=d[i*4]<<16|d[i*4+1]<<8|d[i*4+2];let v=exact.get(k);
+   if(v===undefined){let bd=1e9;v=0;for(let j=0;j<n;j++){const dr=d[i*4]-f.pal[j*3],dg=d[i*4+1]-f.pal[j*3+1],db=d[i*4+2]-f.pal[j*3+2],dd=dr*dr+dg*dg+db*db;if(dd<bd){bd=dd;v=j}}exact.set(k,v)}
+   idx[i]=v}
+  o.push(0x21,0xF9,4,(1<<2),f.delay&255,f.delay>>8&255,0,0);
+  o.push(0x2C);w16(0);w16(0);w16(W);w16(H);o.push(0x80|(bitsN-1));
+  for(let i=0;i<size*3;i++)o.push(i<f.pal.length?f.pal[i]:0);
+  const min=Math.max(2,bitsN);o.push(min);
+  const data=lzwEncode(idx,min);
+  for(let i=0;i<data.length;i+=255){const c=Math.min(255,data.length-i);o.push(c);for(let j=0;j<c;j++)o.push(data[i+j])}
+  o.push(0)}
+ o.push(0x3B);return new Uint8Array(o)}
+// ---------- UI ----------
+const results=[];
+function addStatic(file){
+ const card=document.createElement('div');card.className='card';
+ card.innerHTML='<canvas width="640" height="320"></canvas><div class="row"><span class="st">처리 중…</span><button disabled>저장</button></div>';
+ $('cards').appendChild(card);
+ const img=new Image();
+ img.onload=()=>setTimeout(()=>{
+  const w=img.naturalWidth,h=img.naturalHeight,c=document.createElement('canvas');c.width=w;c.height=h;
+  const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(img,0,0);
+  const im=ctx.getImageData(0,0,w,h),orig=new Uint8ClampedArray(im.data);
+  const d=detect(im.data,w,h),st=card.querySelector('.st'),btn=card.querySelector('button');
+  let cx=d.cx,cy=d.cy,found=d.score>=MIN_SCORE&&d.z>=MIN_Z,r=null;
+  if(found){r=removeLogo(im.data,w,h,d);found=r.ok}
+  if(found){st.textContent=`${w}×${h} · 위치 (${d.cx},${d.cy}) · 크기 ${d.scale.toFixed(2)}× · 강도 ${r.gain.toFixed(2)} · 신뢰도 ${d.score.toFixed(2)} (z ${d.z.toFixed(1)})`}
+  else{st.textContent=`${w}×${h} · 워터마크를 찾지 못해 원본 유지 (신뢰도 ${d.score.toFixed(2)}${r?`, 추정 강도 ${r.gain.toFixed(2)}`:''})`;st.classList.add('bad');im.data.set(orig)}
+  ctx.putImageData(im,0,0);
+  const z=card.querySelector('canvas'),zc=z.getContext('2d');zc.imageSmoothingEnabled=false;
+  const Rr=Math.round(80*Math.max(1,found?d.scale:1)),sx=Math.max(0,Math.min(w-2*Rr,Math.round(cx-Rr))),sy=Math.max(0,Math.min(h-2*Rr,Math.round(cy-Rr)));
+  const o=document.createElement('canvas');o.width=w;o.height=h;o.getContext('2d').putImageData(new ImageData(orig,w),0,0);
+  zc.drawImage(o,sx,sy,2*Rr,2*Rr,0,0,320,320);zc.drawImage(c,sx,sy,2*Rr,2*Rr,320,0,320,320);
+  btn.disabled=false;
+  const name=(file.name.replace(/\.[^.]+$/,'')||'image')+'_clean.png';
+  const save=()=>c.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;a.click()});
+  btn.onclick=save;results.push(save);$('all').disabled=false;
+  card.dataset.done='1';card.dataset.found=found?'1':'0';card.dataset.gain=found?'':'';
+  card._info={d,found}
+ },20);
+ img.src=URL.createObjectURL(file)}
+function addCard(file){
+ if(file.type==='image/gif'||/\.gif$/i.test(file.name)){
+  file.arrayBuffer().then(buf=>{let g=null;try{g=parseGif(buf)}catch(e){}
+   if(g&&g.frames.length>1)addGifCard(file,g);else addStatic(file)});return}
+ addStatic(file)}
+function addGifCard(file,g){
+ const card=document.createElement('div');card.className='card';
+ card.innerHTML='<canvas width="640" height="320"></canvas><div class="row"><span class="st">GIF 디코딩 중…</span><button disabled>저장</button></div>';
+ $('cards').appendChild(card);
+ const st=card.querySelector('.st'),btn=card.querySelector('button'),W=g.W,H=g.H;
+ if(g.frames.length*W*H*4>1.0e9){st.textContent=`GIF가 너무 큽니다(${W}×${H}, ${g.frames.length}프레임 — 메모리 한도 초과)`;st.classList.add('bad');card.dataset.done='1';return}
+ setTimeout(()=>{
+  const fr=composeFrames(g),orig=fr[0].data.slice(),d=detect(orig,W,H);
+  let found=d.score>=MIN_SCORE&&d.z>=MIN_Z;
+  const draw=(after)=>{const z=card.querySelector('canvas'),zc=z.getContext('2d');zc.imageSmoothingEnabled=false;
+   const Rr=Math.round(80*Math.max(1,found?d.scale:1)),sx=Math.max(0,Math.min(W-2*Rr,Math.round(d.cx-Rr))),sy=Math.max(0,Math.min(H-2*Rr,Math.round(d.cy-Rr)));
+   const mk=data=>{const c=document.createElement('canvas');c.width=W;c.height=H;c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(data),W),0,0);return c};
+   zc.drawImage(mk(orig),sx,sy,2*Rr,2*Rr,0,0,320,320);zc.drawImage(mk(after),sx,sy,2*Rr,2*Rr,320,0,320,320)};
+  if(!found){st.textContent=`${W}×${H} GIF ${fr.length}프레임 · 워터마크를 찾지 못해 원본 유지 (신뢰도 ${d.score.toFixed(2)}, z ${d.z.toFixed(1)})`;st.classList.add('bad');draw(orig);card.dataset.done='1';return}
+  // 프레임별 강도를 먼저 추정(수정 없이). 범위를 벗어난 프레임은 중앙값을 사용
+  const raws=fr.map(f=>removeLogo(f.data,W,H,d,{dry:true}).gain),good=raws.filter(v=>v>=GMIN&&v<=GMAX).sort((a,b)=>a-b);
+  if(good.length<Math.ceil(fr.length/2))found=false;
+  if(!found){st.textContent=`${W}×${H} GIF ${fr.length}프레임 · 워터마크를 찾지 못해 원본 유지 (신뢰도 ${d.score.toFixed(2)}, 유효 프레임 ${good.length}/${fr.length})`;st.classList.add('bad');draw(orig);card.dataset.done='1';return}
+  const med=good[good.length>>1];let i=0,gs=[];
+  const step=()=>{
+   if(i<fr.length){gs.push(removeLogo(fr[i].data,W,H,d,{gain:(raws[i]>=GMIN&&raws[i]<=GMAX)?raws[i]:med}).gain);i++;st.textContent=`처리 중 ${i}/${fr.length}`;setTimeout(step,0);return}
+   draw(fr[0].data);
+   const gmin=Math.min(...gs),gmax=Math.max(...gs);
+   st.textContent=`${W}×${H} GIF ${fr.length}프레임 · 위치 (${d.cx},${d.cy}) · 크기 ${d.scale.toFixed(2)}× · 강도 ${gmin.toFixed(2)}~${gmax.toFixed(2)} · 신뢰도 ${d.score.toFixed(2)}`;
+   const bytes=encodeGif(W,H,fr,g.loop),name=(file.name.replace(/\.[^.]+$/,'')||'image')+'_clean.gif';
+   window.__lastGif=bytes;
+   const save=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([bytes],{type:'image/gif'}));a.download=name;a.click()};
+   btn.disabled=false;btn.onclick=save;results.push(save);$('all').disabled=false;card.dataset.done='1'};
+  step()},20)}
+function loadFiles(fs){[...fs].filter(f=>f.type.startsWith('image/')).forEach(addCard)}
 $('drop').onclick=()=>$('file').click();
-$('file').onchange=e=>e.target.files[0]&&load(e.target.files[0]);
+$('file').onchange=e=>loadFiles(e.target.files);
 $('drop').ondragover=e=>{e.preventDefault();$('drop').classList.add('on')};
 $('drop').ondragleave=()=>$('drop').classList.remove('on');
-$('drop').ondrop=e=>{e.preventDefault();$('drop').classList.remove('on');e.dataTransfer.files[0]&&load(e.dataTransfer.files[0])};
-['gain','dx','dy','sc','clean'].forEach(k=>$(k).oninput=process);
-$('dl').onclick=()=>{if(!current)return;current.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);
- a.download=(src.name.replace(/\.[^.]+$/,'')||'image')+'_clean.png';a.click()})};
+$('drop').ondrop=e=>{e.preventDefault();$('drop').classList.remove('on');loadFiles(e.dataTransfer.files)};
+$('all').onclick=()=>results.forEach((f,i)=>setTimeout(f,i*400));
+window.__test={detect,removeLogo};
 </script></body></html>
