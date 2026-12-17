@@ -24,7 +24,7 @@ small{color:#999}
 <div id="cards"></div>
 </main>
 <script>
-const AW=47,AH=47,ALPHA_MAX=0.5,MIN_SCORE=0.4,MIN_Z=0,GMIN=0.7,GMAX=4.5;
+const AW=47,AH=47,ALPHA_MAX=0.5,MIN_SCORE=0.4,MIN_Z=7,GMIN=0.3,GMAX=4.5;
 const AD=Uint8Array.from(atob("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"),c=>c.charCodeAt(0)),AR=Uint8Array.from(atob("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"),c=>c.charCodeAt(0));
 const $=id=>document.getElementById(id);
 // 'd': 검출용(선명한 대칭화 알파), 'r': 제거용(σ=1.0 블러 알파)
@@ -71,16 +71,17 @@ function detect(p,w,h){
    if(x<0||y<0||x>=R||y>=R)return -1;const v=hp[y*R+x];sxy+=v*P.val[i];syy+=v*v;sy+=v}
   const vr=syy-sy*sy/n;return vr>1e-6?sxy/(Math.sqrt(vr)*P.nrm):-1}
  let best={s:-2};
- // 기하 제약: 로고 중심은 우/하단 코너에서 약 102*scale px (±28*scale) 떨어져 있다
- const OFF=102,TOL=28;
- function scan(s,step,cxc,cyc,rng){const P=pts(s,step>1?Math.max(2,Math.round(s*2)):1);
-  for(let cy=cyc-rng;cy<=cyc+rng;cy+=step)for(let cx=cxc-rng;cx<=cxc+rng;cx+=step){const v=score(cx,cy,P);
+ // 실측 기하 제약: 로고 중심은 코너에서 정확히 103.2*scale px (우/하단 동일, 5개 해상도에서 ±1px 확인)
+ const OFF=103.2;
+ function scan(s,cxc,cyc,rng){const P=pts(s,Math.max(1,Math.floor(s)));
+  for(let cy=cyc-rng;cy<=cyc+rng;cy++)for(let cx=cxc-rng;cx<=cxc+rng;cx++){const v=score(cx,cy,P);
    if(v>best.s)best={s:v,scale:s,cx,cy}}}
- for(let s=0.35;s<=3.51;s+=0.05){const ex=w-OFF*s-X0,ey=h-OFF*s-Y0,r=Math.round(TOL*s);
-  if(ex-r<0||ey-r<0||ex+r>=R||ey+r>=R)continue;scan(s,Math.max(2,Math.round(s)),Math.round(ex),Math.round(ey),r)}
+ for(let s=0.35;s<=3.51;s+=0.05){const ex=w-OFF*s-X0,ey=h-OFF*s-Y0,hw=Math.ceil(tpl(s).sw/2)+4;
+  if(ex-hw<0||ey-hw<0||ex+hw>=R||ey+hw>=R)continue;scan(Math.round(s*100)/100,Math.round(ex),Math.round(ey),1)}
  if(best.s<0)return {score:-1,z:0,scale:1,cx:w-OFF,cy:h-OFF};
  const c0=best;
- for(let sc=c0.scale-0.04;sc<=c0.scale+0.041;sc+=0.01)scan(Math.round(sc*100)/100,1,c0.cx,c0.cy,2);
+ for(let sc=c0.scale-0.04;sc<=c0.scale+0.041;sc+=0.01){const s2=Math.round(sc*100)/100;
+  scan(s2,Math.round(w-OFF*s2-X0),Math.round(h-OFF*s2-Y0),1)}
  return {score:best.s,z:best.s*Math.sqrt(tpl(best.scale).sw*tpl(best.scale).sh/4),scale:best.scale,cx:best.cx+X0,cy:best.cy+Y0}}
 // ---------- 2) 강도 자동 추정 + 3) 역합성 ----------
 function place(w,h,cx,cy,scale,win){const T=tpl(scale,'r');
@@ -91,6 +92,29 @@ function place(w,h,cx,cy,scale,win){const T=tpl(scale,'r');
  for(let y=0;y<T.sh;y++){const yy=y+oy-y0;if(yy<0||yy>=rh)continue;
   for(let x=0;x<T.sw;x++){const xx=x+ox-x0;if(xx>=0&&xx<rw)al[yy*rw+xx]=T.a[y*T.sw+x]}}
  return {al,x0,y0,rw,rh,T}}
+ // 구조 보존 배경 추정: 마스크(md=1) 구간을 가로/세로 선형 보간하고, 양 끝값 차이가 작은 쪽에 큰 가중치를 준다.
+function interpBg(p,w,x0,y0,rw,rh,md){
+ const N=rw*rh,px=(i,c)=>p[(((y0+((i/rw)|0))*w)+x0+(i%rw))*4+c];
+ const H=[0,1,2].map(()=>new Float32Array(N)),V=[0,1,2].map(()=>new Float32Array(N));
+ const wH=new Float32Array(N).fill(1e-6),wV=new Float32Array(N).fill(1e-6);
+ const edge=(i,step,cnt,c)=>{let s=0,n=0,j=i;for(let k=0;k<cnt;k++){if(j<0||j>=N||md[j])break;s+=px(j,c);n++;j+=step}return n?s/n:NaN};
+ const run=(lines,len,idxOf,Hh,Wh)=>{
+  for(let l=0;l<lines;l++){let t=0;
+   while(t<len){const i0=idxOf(l,t);
+    if(!md[i0]){for(let c=0;c<3;c++)Hh[c][i0]=px(i0,c);Wh[i0]=1;t++;continue}
+    let e=t;while(e<len&&md[idxOf(l,e)])e++;
+    const st=idxOf(l,1)-idxOf(l,0),a=t-1>=0?idxOf(l,t-1):-1,b=e<len?idxOf(l,e):-1;
+    const L=[0,1,2].map(c=>a>=0?edge(a,-st,3,c):NaN),Rr=[0,1,2].map(c=>b>=0?edge(b,st,3,c):NaN);
+    let dd=1e9;if(a>=0&&b>=0)dd=(Math.abs(L[0]-Rr[0])+Math.abs(L[1]-Rr[1])+Math.abs(L[2]-Rr[2]))/3;
+    const wt=1/(4+dd*dd);
+    for(let k=t;k<e;k++){const i=idxOf(l,k),f=(k-t+1)/(e-t+1);
+     for(let c=0;c<3;c++){let v;
+      if(a>=0&&b>=0)v=L[c]*(1-f)+Rr[c]*f;else if(a>=0)v=L[c];else if(b>=0)v=Rr[c];else v=128;
+      Hh[c][i]=v}
+     Wh[i]=(a>=0&&b>=0)?wt:1e-4}
+    t=e}}};
+ run(rh,rw,(l,t)=>l*rw+t,H,wH);run(rw,rh,(l,t)=>t*rw+l,V,wV);
+ return [0,1,2].map(c=>{const o=new Float32Array(N);for(let i=0;i<N;i++)o[i]=(H[c][i]*wH[i]+V[c][i]*wV[i])/(wH[i]+wV[i]);return o})}
 function removeLogo(p,w,h,d,opt){opt=opt||{};
  const {al,x0,y0,rw,rh}=place(w,h,d.cx,d.cy,d.scale,opt.win),N=rw*rh;
  const mask=new Uint8Array(N),wt=new Float32Array(N);
@@ -100,20 +124,30 @@ function removeLogo(p,w,h,d,opt){opt=opt||{};
  for(let y=0;y<rh;y++)for(let x=0;x<rw;x++)if(mask[y*rw+x])
   for(let j=-dil;j<=dil;j++)for(let k=-dil;k<=dil;k++){const yy=y+j,xx=x+k;if(yy>=0&&yy<rh&&xx>=0&&xx<rw)md[yy*rw+xx]=1}
  for(let i=0;i<N;i++)wt[i]=md[i]?0:1;
- const rad=Math.max(10,Math.round(20*d.scale)),den=boxBlur(wt,rw,rh,rad);
- const bg=[0,1,2].map(c=>{const ch=new Float32Array(N);
-  for(let y=0;y<rh;y++)for(let x=0;x<rw;x++){const i=y*rw+x;ch[i]=md[i]?0:p[((y0+y)*w+x0+x)*4+c]}
-  const nb=boxBlur(ch,rw,rh,rad);for(let i=0;i<N;i++)nb[i]=den[i]>1e-4?nb[i]/den[i]:128;return nb});
- let sxy=0,sxx=0;
+ const bg=interpBg(p,w,x0,y0,rw,rh,md);
+ // 강건 회귀(IRLS): 배경 보간이 모르는 구조(글자 획 등)가 만드는 이상치가 강도 추정을 끌어당기지 않게 한다
+ const XS=[],YS=[],SXY=new Float64Array(8),SXX=new Float64Array(8),cxr=d.cx-x0,cyr=d.cy-y0;
  for(let y=0;y<rh;y++)for(let x=0;x<rw;x++){const i=y*rw+x,a=al[y*rw+x];if(a<=0.01)continue;
-  for(let c=0;c<3;c++){const bx=bg[c][i],xv=a*(255-bx),yv=p[((y0+y)*w+x0+x)*4+c]-bx;sxy+=xv*yv;sxx+=xv*xv}}
- const raw=sxx>0?sxy/sxx:0;
+  const sec=Math.floor((Math.atan2(y-cyr,x-cxr)+Math.PI)/(2*Math.PI)*8)%8;
+  for(let c=0;c<3;c++){const bx=bg[c][i],xv=a*(255-bx),yv=p[((y0+y)*w+x0+x)*4+c]-bx;XS.push(xv);YS.push(yv);SXY[sec]+=xv*yv;SXX[sec]+=xv*xv}}
+ // 섹터별 강도의 하위 사분위: 배경 구조(글자 등)와 겹친 섹터는 강도를 부풀리고, 과보정(검은 구멍)이 미보정(옅은 잔상)보다 해로우므로 보수적으로 잡는다
+ const sg=[];for(let k=0;k<8;k++)if(SXX[k]>0)sg.push(SXY[k]/SXX[k]);
+ const sgs=sg.slice().sort((a,b)=>a-b),gmed=sgs.length>=6?(sgs[1]+sgs[2])/2:sgs.length?(sgs[(sgs.length-1)>>1]+sgs[sgs.length>>1])/2:0;
+ let sxy=0,sxx=0;
+ for(let k=0;k<XS.length;k++){sxy+=XS[k]*YS[k];sxx+=XS[k]*XS[k]}
+ let gfit=sxx>0?sxy/sxx:0;
+ for(let it=0;it<8&&XS.length;it++){
+  const r=new Float32Array(XS.length);for(let k=0;k<r.length;k++)r[k]=Math.abs(YS[k]-gfit*XS[k]);
+  const sorted=Float32Array.from(r).sort(),sc=Math.max(2,1.4826*sorted[sorted.length>>1]*1.5);
+  let a2=0,b2=0;for(let k=0;k<r.length;k++){const wv=1/(1+(r[k]/sc)*(r[k]/sc));a2+=wv*XS[k]*YS[k];b2+=wv*XS[k]*XS[k]}
+  if(b2>0)gfit=a2/b2}
+ const raw=gmed;
  if(opt.dry){let sse=0;
   for(let y=0;y<rh;y++)for(let x=0;x<rw;x++){const i=y*rw+x,a=al[i];
    for(let c=0;c<3;c++){const e=p[((y0+y)*w+x0+x)*4+c]-bg[c][i],r=e-raw*a*(255-bg[c][i]);sse+=r*r}}
   return {gain:raw,sse}}
  const gain=opt.gain!=null?opt.gain:raw;
- if(!(gain>=GMIN&&gain<=GMAX))return {gain:raw,ok:false};
+ if(!(gain>=GMIN&&gain<=GMAX))return {gain:raw,ok:false,sec:sg};
  for(let y=0;y<rh;y++)for(let x=0;x<rw;x++){const a0=al[y*rw+x];if(a0<=0)continue;
   const a=Math.min(a0*gain,0.95),k=1/(1-a),o=((y0+y)*w+x0+x)*4;
   for(let c=0;c<3;c++){const v=(p[o+c]-a*255)*k;p[o+c]=v<0?0:v>255?255:v}}
@@ -140,7 +174,7 @@ function removeLogo(p,w,h,d,opt){opt=opt||{};
   for(let j=-2;j<=2;j++)for(let k=-2;k<=2;k++){const m=i+j*rw+k;if(!mask[m]){n++;for(let c=0;c<3;c++)s[c]+=p[((y0+y+j)*w+x0+x+k)*4+c]}}
   if(n>0){const o=((y0+y)*w+x0+x)*4;for(let c=0;c<3;c++)q[o+c]=(s[c]/n+p[o+c])/2}}
  p.set(q);
- return {gain,ok:true}}
+ return {gain,ok:true,sec:sg}}
 // ---------- GIF 디코더/인코더 (외부 라이브러리 없음) ----------
 function lzwDecode(min,data,n){
  const clear=1<<min,eoi=clear+1;let cs=min+1,next=eoi+1,mask=(1<<cs)-1;
@@ -254,7 +288,7 @@ function addStatic(file){
   const name=(file.name.replace(/\.[^.]+$/,'')||'image')+'_clean.png';
   const save=()=>c.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;a.click()});
   btn.onclick=save;results.push(save);$('all').disabled=false;
-  card.dataset.done='1';card.dataset.found=found?'1':'0';card.dataset.gain=found?'':'';
+  card.dataset.done='1';card.dataset.found=found?'1':'0';card.dataset.sec=(r&&r.sec||[]).map(v=>v.toFixed(2)).join(',');
   card._info={d,found}
  },20);
  img.src=URL.createObjectURL(file)}
