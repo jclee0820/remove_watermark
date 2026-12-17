@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gemini 워터마크 제거 (브라우저 로컬 처리)</title>
+<style>
+body{font:14px/1.5 system-ui,sans-serif;margin:0;background:#111;color:#ddd}
+header{padding:12px 16px;background:#1b1b1b;border-bottom:1px solid #333}
+main{display:flex;flex-wrap:wrap;gap:16px;padding:16px}
+#drop{border:2px dashed #555;border-radius:8px;padding:28px;text-align:center;cursor:pointer;flex:1 1 100%}
+#drop.on{border-color:#6af}
+.pane{flex:1 1 420px;min-width:320px}
+canvas{max-width:100%;background:#222;image-rendering:pixelated;border:1px solid #333}
+.ctl{display:grid;grid-template-columns:90px 1fr 56px;gap:6px 10px;align-items:center;max-width:520px}
+button{padding:6px 12px;background:#2a5;border:0;border-radius:4px;color:#fff;cursor:pointer}
+button.sec{background:#444} small{color:#999}
+</style></head><body>
+<header><b>Gemini 워터마크 제거</b> — 이미지는 서버로 전송되지 않고 이 브라우저 안에서만 처리됩니다.</header>
+<main>
+<div id="drop">이미지를 끌어다 놓거나 클릭해서 선택 (PNG/JPG/WebP)<input id="file" type="file" accept="image/*" hidden></div>
+<div class="pane"><h4>우하단 확대 (원본 | 결과)</h4><canvas id="zoom" width="640" height="320"></canvas>
+<div class="ctl" style="margin-top:10px">
+ <label>강도</label><input id="gain" type="range" min="0.5" max="4" step="0.05" value="1"><span id="gainv">1.00</span>
+ <label>X 오프셋</label><input id="dx" type="range" min="-40" max="40" step="1" value="0"><span id="dxv">0</span>
+ <label>Y 오프셋</label><input id="dy" type="range" min="-40" max="40" step="1" value="0"><span id="dyv">0</span>
+ <label>크기 배율</label><input id="sc" type="range" min="0.5" max="3" step="0.02" value="1"><span id="scv">1.00</span>
+</div>
+<p><label><input id="clean" type="checkbox" checked> 경계 잔여물 보정</label>
+ <button id="dl" class="sec">PNG 저장</button></p>
+<small>알파 맵은 2000×1500 Gemini 이미지 1장에서 추출한 값(로고 약 41×41px)입니다.
+다른 해상도에서는 위치·크기가 다를 수 있어 슬라이더로 맞춰야 합니다. 비가시 워터마크(SynthID)는 제거되지 않습니다.</small></div>
+<div class="pane"><h4>전체 결과</h4><canvas id="full"></canvas></div>
+</main>
+<script>
+const AW=48,AH=46,CX=1898.0,CY=1397.0,ALPHA_MAX=0.5;
+const A0=Uint8Array.from(atob("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAmAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFqRAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHXqUSQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAALZmehAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAALUpmfkScAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAXd56YmWcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABKl5uVmJYkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACCoJKblJZYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAF+Ylp2cnZ18JQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPJGnnZycnZ2OYAsAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOAAAVjJ2djZycnJyfkkQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB1mY6WpJmZmZmamo4jAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADl2ZmpmZmJmZmZmSl5uAHAsAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAU46jmZmYmJaWlpaXl52bgx4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABBQiZicmZqYmJWVlpabnZuXl4AtAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFWeMmpaNmpqYmJWVlpmdm5eSl5d9PwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA0h52dm5mamZmZmZqampmZmZmZl5eXl14SAAAAAAAAAAAAAAAAAAAAAAAACwAAFFSWlJqbm5qamZmZmZqamZmZmZmZmpqampqDHgAAAAAAAAAAAAAAAAAAAAAAACRUf5iao5qZmZqamZmZmZqZmZmZmZmZmpqamp+an2IyGAAAAAAAAAAAAAAADiQyU3+enp2UmpqZmZqamZmZmZmZmZmZmZmZm5qampycmpyWb0kvAAAAAAAAAAAAYoKUlqCdnZuZmZmZmZqamZmZmZmZmZmZmZmZmZmZmZmZmZqfpJiGcUMADAAAAAAilZuampublpmZmZmZmZqamZmZmZmZmZmZmZmZmZmZmZmZmZqcoJ2anG8AAAAAAAAAC059lJaij5iYmJiXmJiYmZmZmZmZmZmZmZmZmZmZmZmZmZqfpI5vLwAAAAAAAAAAAAAAH1aRm5iYmJiYmJiYmZmZmZmZmZmZmZmZmZmZmZmampqAPwAAAAAAAAAAAAAAAAAAAAAnWoOaoZWampmZmJiYmJiYmZmZmZmZmpqfopGLdkMAAAAAAAAAAAAAAAAAAAAAAAAAADZwlpOam5uZmJiYmJiYmZmZmZmZjJmfn4RMGwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWQ4iVm5uZmJiYmJiYmZmampmZn6KRdSUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACmQmpqZmZiYmJiZmZmampmZnYxVFwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAbgpeSmZmZmZmZmp2fnJiXmF0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAKn+alZmZmZmZmpqSmpqSXAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2GlpiYmZmZmpqQm5NkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABGlJaYmJmZmpqYm24mAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAUJKRmpmZmpqhhyYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADXeYkZmZmpqTUgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACmXlZmZmpp/EgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABlmJmamptECwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAsjZWfp3oNAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAATaKOfnT8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQ5yhjgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAK4mWYwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHGcKQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEd1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"),c=>c.charCodeAt(0));
+const $=id=>document.getElementById(id);
+let src=null,current=null;
+const base=document.createElement('canvas');base.width=AW;base.height=AH;
+{const c=base.getContext('2d'),d=c.createImageData(AW,AH);
+ for(let i=0;i<AW*AH;i++){d.data[i*4]=d.data[i*4+1]=d.data[i*4+2]=A0[i];d.data[i*4+3]=255}
+ c.putImageData(d,0,0)}
+function alphaMap(w,h,cx,cy,scale){
+ const sw=Math.max(2,Math.round(AW*scale)),sh=Math.max(2,Math.round(AH*scale));
+ const t=document.createElement('canvas');t.width=sw;t.height=sh;
+ const c=t.getContext('2d');c.imageSmoothingQuality='high';c.drawImage(base,0,0,sw,sh);
+ const d=c.getImageData(0,0,sw,sh).data,out=new Float32Array(w*h);
+ const ox=Math.round(cx-sw/2),oy=Math.round(cy-sh/2);
+ for(let y=0;y<sh;y++){const yy=y+oy;if(yy<0||yy>=h)continue;
+  for(let x=0;x<sw;x++){const xx=x+ox;if(xx<0||xx>=w)continue;
+   out[yy*w+xx]=d[(y*sw+x)*4]/255*ALPHA_MAX}}
+ return out}
+function process(){
+ if(!src)return;const w=src.width,h=src.height;
+ const g=+$('gain').value,dx=+$('dx').value,dy=+$('dy').value,sc=+$('sc').value;
+ $('gainv').textContent=g.toFixed(2);$('dxv').textContent=dx;$('dyv').textContent=dy;$('scv').textContent=sc.toFixed(2);
+ const cx=w-(2000-CX)+dx,cy=h-(1500-CY)+dy;
+ const al=alphaMap(w,h,cx,cy,sc);
+ const im=src.ctx.getImageData(0,0,w,h),p=im.data,mask=new Uint8Array(w*h);
+ for(let i=0;i<w*h;i++){const a=Math.min(al[i]*g,0.95);if(a<=0)continue;mask[i]=1;
+  const k=1/(1-a);for(let c=0;c<3;c++){const v=(p[i*4+c]-a*255)*k;p[i*4+c]=v<0?0:v>255?255:v}}
+ if($('clean').checked)edgeFix(p,mask,w,h);
+ const f=$('full');f.width=w;f.height=h;f.getContext('2d').putImageData(im,0,0);
+ const z=$('zoom'),zc=z.getContext('2d');zc.imageSmoothingEnabled=false;
+ const R=80,sx=Math.max(0,Math.round(cx-R)),sy=Math.max(0,Math.round(cy-R));
+ zc.clearRect(0,0,z.width,z.height);
+ zc.drawImage(src.canvas,sx,sy,2*R,2*R,0,0,320,320);zc.drawImage(f,sx,sy,2*R,2*R,320,0,320,320);
+ current=f}
+function edgeFix(p,mask,w,h){
+ const ring=new Uint8Array(w*h);
+ for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const i=y*w+x;if(!mask[i])continue;
+  if(!mask[i-1]||!mask[i+1]||!mask[i-w]||!mask[i+w])ring[i]=1}
+ const q=new Uint8ClampedArray(p);
+ for(let y=2;y<h-2;y++)for(let x=2;x<w-2;x++){const i=y*w+x;if(!ring[i])continue;
+  const s=[0,0,0];let n=0;
+  for(let j=-2;j<=2;j++)for(let k=-2;k<=2;k++){const m=i+j*w+k;
+   if(!mask[m]){for(let c=0;c<3;c++)s[c]+=p[m*4+c];n++}}
+  if(n>0)for(let c=0;c<3;c++)q[i*4+c]=(s[c]/n+p[i*4+c])/2}
+ p.set(q)}
+function load(file){const img=new Image();img.onload=()=>{
+ const c=document.createElement('canvas');c.width=img.naturalWidth;c.height=img.naturalHeight;
+ const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(img,0,0);
+ src={canvas:c,ctx,width:c.width,height:c.height,name:file.name};process()};img.src=URL.createObjectURL(file)}
+$('drop').onclick=()=>$('file').click();
+$('file').onchange=e=>e.target.files[0]&&load(e.target.files[0]);
+$('drop').ondragover=e=>{e.preventDefault();$('drop').classList.add('on')};
+$('drop').ondragleave=()=>$('drop').classList.remove('on');
+$('drop').ondrop=e=>{e.preventDefault();$('drop').classList.remove('on');e.dataTransfer.files[0]&&load(e.dataTransfer.files[0])};
+['gain','dx','dy','sc','clean'].forEach(k=>$(k).oninput=process);
+$('dl').onclick=()=>{if(!current)return;current.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);
+ a.download=(src.name.replace(/\.[^.]+$/,'')||'image')+'_clean.png';a.click()})};
+</script></body></html>

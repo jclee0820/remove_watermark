@@ -40,6 +40,21 @@ def build_mask(img, size, margin, thresh, dilate):
     return mask
 
 
+def reverse_blend(img, alpha_path, radius):
+    """observed = a*255 + (1-a)*orig  →  orig = (observed - a*255)/(1-a).
+    알파 맵과 이미지 크기가 같아야 한다(워터마크 위치/크기가 해상도에 따라 다르므로).
+    손실 압축(JPEG/WebP) 잔여 오차는 알파 경계 1~2px만 얇게 인페인팅해 정리한다."""
+    al = cv2.imread(alpha_path, cv2.IMREAD_UNCHANGED).astype(np.float32) / 65535.0
+    if al.shape != img.shape[:2]:
+        raise SystemExit(f"알파 맵 크기 {al.shape[::-1]} != 이미지 {img.shape[1::-1]}")
+    a3 = al[..., None]
+    out = (img.astype(np.float32) - a3 * 255.0) / np.maximum(1.0 - a3, 1e-3)
+    out = out.clip(0, 255).astype(np.uint8)
+    edge = cv2.dilate((al > 0).astype(np.uint8), np.ones((3, 3), np.uint8)) - \
+           cv2.erode((al > 0).astype(np.uint8), np.ones((3, 3), np.uint8))
+    return cv2.inpaint(out, edge * 255, radius, cv2.INPAINT_TELEA)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("src"); ap.add_argument("dst")
@@ -47,6 +62,7 @@ def main():
     ap.add_argument("--thresh", type=float, default=6.0, help="배경 대비 밝기 차 임계값")
     ap.add_argument("--dilate", type=int, default=5)
     ap.add_argument("--radius", type=int, default=5)
+    ap.add_argument("--alpha", help="extract_alpha.py로 만든 알파 맵(16bit PNG). 지정 시 역합성 사용")
     ap.add_argument("--debug", action="store_true")
     a = ap.parse_args()
 
@@ -54,6 +70,10 @@ def main():
     if img is None:
         raise SystemExit(f"읽기 실패: {a.src}")
     h, w = img.shape[:2]
+    if a.alpha:
+        out = reverse_blend(img, a.alpha, a.radius)
+        cv2.imwrite(a.dst, out)
+        return
     ds, dm = default_geometry(w, h)
     size, margin = a.size or ds, a.margin or dm
     mask = build_mask(img, size, margin, a.thresh, a.dilate)
